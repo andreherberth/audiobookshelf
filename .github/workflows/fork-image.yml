@@ -1,0 +1,91 @@
+# Builds this fork's image with the fork's React client and pushes it to
+# ghcr.io/<owner>/audiobookshelf. Run it by hand after client-only changes.
+name: Build fork image
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: fork-image
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/audiobookshelf
+
+jobs:
+  build:
+    if: ${{ github.repository != 'advplyr/audiobookshelf' }}
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/audiobookshelf-client-react
+          path: client-src
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: client-src/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the client runtime
+        working-directory: client-src
+        env:
+          CYPRESS_INSTALL_BINARY: 0
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm assemble-runtime
+          mkdir -p ../client-context/out
+          cp -r dist/client-react ../client-context/out/
+      - name: Apply the default base path
+        env:
+          ROUTER_BASE_PATH: /audiobookshelf
+        run: |
+          node --input-type=module -e "
+            const m = await import('./client-context/out/client-react/scripts/rewriteBuildBasePath.mjs');
+            if (!m.rewriteBuildBasePath('client-context/out/client-react/.next', m.getConfiguredBasePath())) throw new Error('Base path was not applied');"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          # Replaces the Dockerfile stage that downloads the upstream client release
+          build-contexts: fetch-client=client-context
+          platforms: linux/${{ matrix.arch }}
+          provenance: false
+          tags: ${{ env.IMAGE }}:${{ matrix.arch }}-${{ github.sha }}
+          push: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Join both architectures
+        run: |
+          docker buildx imagetools create -t "$IMAGE:latest" -t "$IMAGE:$GITHUB_SHA" \
+            "$IMAGE:amd64-$GITHUB_SHA" "$IMAGE:arm64-$GITHUB_SHA"
