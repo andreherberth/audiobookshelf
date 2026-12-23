@@ -34,6 +34,7 @@ const CacheManager = require('./managers/CacheManager')
 const BackupManager = require('./managers/BackupManager')
 const PlaybackSessionManager = require('./managers/PlaybackSessionManager')
 const PodcastManager = require('./managers/PodcastManager')
+const TorrentManager = require('./managers/TorrentManager')
 const AudioMetadataMangaer = require('./managers/AudioMetadataManager')
 const RssFeedManager = require('./managers/RssFeedManager')
 const CronManager = require('./managers/CronManager')
@@ -246,6 +247,7 @@ class Server {
     await this.cleanUserData() // Remove invalid user item progress
     await CacheManager.ensureCachePaths()
     await sweepUploadTempFiles()
+    await TorrentManager.init()
 
     await ShareManager.init()
     await this.backupManager.init()
@@ -596,6 +598,7 @@ class Server {
     Logger.info('=== Stopping Server ===')
     Watcher.close()
     Logger.info('[Server] Watcher Closed')
+    await TorrentManager.close()
     await SocketAuthority.close()
     Logger.info('[Server] Closing HTTP Server')
     await new Promise((resolve) => this.server.close(resolve))
