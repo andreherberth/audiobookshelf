@@ -25,6 +25,7 @@ const FileSystemController = require('../controllers/FileSystemController')
 const AuthorController = require('../controllers/AuthorController')
 const SessionController = require('../controllers/SessionController')
 const PodcastController = require('../controllers/PodcastController')
+const TorrentController = require('../controllers/TorrentController')
 const NotificationController = require('../controllers/NotificationController')
 const EmailController = require('../controllers/EmailController')
 const SearchController = require('../controllers/SearchController')
@@ -344,6 +345,14 @@ class ApiRouter {
     this.router.post('/api-keys', ApiKeyController.middleware.bind(this), ApiKeyController.create.bind(this))
     this.router.patch('/api-keys/:id', ApiKeyController.middleware.bind(this), ApiKeyController.update.bind(this))
     this.router.delete('/api-keys/:id', ApiKeyController.middleware.bind(this), ApiKeyController.delete.bind(this))
+
+    //
+    // Torrent Routes
+    //
+    this.router.get('/torrents', TorrentController.middleware.bind(this), TorrentController.getAll.bind(this))
+    this.router.post('/torrents', TorrentController.middleware.bind(this), fileUploadParser, TorrentController.create.bind(this))
+    this.router.post('/torrents/:id/retry', TorrentController.middleware.bind(this), TorrentController.retry.bind(this))
+    this.router.delete('/torrents/:id', TorrentController.middleware.bind(this), TorrentController.delete.bind(this))
 
     //
     // Misc Routes
